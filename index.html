@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Music Player Pro</title>
+<link rel="manifest" href="manifest.json">
+<style>
+body {
+  margin: 0;
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg, #0b0f1a, #121826);
+  color: white;
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Layout */
+.container {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+/* Sidebar */
+.sidebar {
+  width: 250px;
+  background: #000;
+  padding: 20px;
+}
+
+/* Main */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Search */
+.header {
+  padding: 10px;
+}
+
+.search {
+  width: 100%;
+  padding: 12px;
+  border-radius: 20px;
+  border: none;
+}
+
+/* Songs */
+.songs {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.song {
+  padding: 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: 0.2s;
+  font-size: 16px;
+}
+
+.song.active {
+  background: #1db954;
+}
+
+/* Player */
+.player {
+  background: rgba(0,0,0,0.9);
+  padding: 10px;
+  backdrop-filter: blur(10px);
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+.controls button {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: none;
+  background: #1db954;
+  font-size: 18px;
+}
+
+/* Progress */
+.progress {
+  width: 100%;
+}
+
+/* Time */
+#time {
+  text-align: center;
+  font-size: 13px;
+}
+
+/* 📱 MOBILE VIEW */
+@media (max-width: 768px) {
+
+  body {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    display: none; /* hide sidebar */
+  }
+
+  .main {
+    width: 100%;
+  }
+
+  .song {
+    font-size: 18px;
+    padding: 16px;
+  }
+
+  .player {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+  }
+
+  .controls button {
+    width: 60px;
+    height: 60px;
+    font-size: 20px;
+  }
+
+  .search {
+    padding: 14px;
+    font-size: 16px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="sidebar">
+    <h2>🎵 Music</h2>
+  </div>
+<div class="main">
+
+<div class="header">
+  <input class="search" id="search" placeholder="Search songs...">
+</div>
+
+<div class="songs" id="songList"></div>
+
+<div class="player">
+
+  <div class="controls">
+    <button onclick="prevSong()">⏮</button>
+    <button onclick="playPause()">⏯</button>
+    <button onclick="nextSong()">⏭</button>
+  </div>
+
+  <input type="range" id="progress" class="progress">
+
+  <div id="time">0:00 / 0:00</div>
+
+</div>
+
+</div>
+
+<audio id="audio"></audio>
+
+<script>
+let songs = [];
+let filteredSongs = [];
+let currentIndex = 0;
+
+const list = document.getElementById('songList');
+const audio = document.getElementById('audio');
+const progress = document.getElementById('progress');
+const search = document.getElementById('search');
+
+// Load songs
+fetch('songs.json')
+  .then(res => res.json())
+  .then(data => {
+    songs = data;
+    filteredSongs = songs;
+    renderSongs();
+  });
+
+// Render songs
+function renderSongs() {
+  list.innerHTML = '';
+
+  filteredSongs.forEach((song, index) => {
+    const div = document.createElement('div');
+    div.className = 'song' + (index === currentIndex ? ' active' : '');
+    div.textContent = song.replace(/\.[^/.]+$/, "");
+
+    div.onclick = () => {
+      currentIndex = index;
+      playSong();
+      renderSongs();
+    };
+
+    list.appendChild(div);
+  });
+}
+
+// Play song
+function playSong() {
+  const song = filteredSongs[currentIndex];
+  audio.src = 'Music/' + song;
+  audio.play();
+}
+
+// Controls
+function playPause() {
+  audio.paused ? audio.play() : audio.pause();
+}
+
+function nextSong() {
+  currentIndex = (currentIndex + 1) % filteredSongs.length;
+  playSong();
+  renderSongs();
+}
+
+function prevSong() {
+  currentIndex = (currentIndex - 1 + filteredSongs.length) % filteredSongs.length;
+  playSong();
+  renderSongs();
+}
+
+// Auto next
+audio.addEventListener('ended', nextSong);
+
+// Progress
+audio.addEventListener('timeupdate', () => {
+  if (!audio.duration) return;
+
+  progress.value = (audio.currentTime / audio.duration) * 100;
+
+  document.getElementById('time').textContent =
+    formatTime(audio.currentTime) + ' / ' + formatTime(audio.duration);
+});
+
+progress.addEventListener('input', () => {
+  audio.currentTime = (progress.value / 100) * audio.duration;
+});
+
+// Time format
+function formatTime(sec) {
+  let m = Math.floor(sec / 60);
+  let s = Math.floor(sec % 60);
+  if (s < 10) s = '0' + s;
+  return m + ':' + s;
+}
+
+// Search
+search.addEventListener('input', () => {
+  fetch('/search?q=' + search.value)
+    .then(res => res.json())
+    .then(data => {
+      filteredSongs = data;
+      currentIndex = 0;
+      renderSongs();
+    });
+});
+
+// Keyboard controls
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') playPause();
+  if (e.code === 'ArrowRight') nextSong();
+  if (e.code === 'ArrowLeft') prevSong();
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js')
+    .then(() => console.log("Service Worker Registered"));
+}
+</script>
+
+</body>
+</html>
